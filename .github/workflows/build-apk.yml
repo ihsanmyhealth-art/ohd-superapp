@@ -10,23 +10,47 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Unzip project archive
+        run: |
+          if [ -f "ohd-superapp-android.zip" ]; then
+            unzip -o "ohd-superapp-android.zip" -d .
+          else
+            ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
+            if [ -n "$ZIP_FILE" ]; then
+              echo "Unzipping $ZIP_FILE"
+              unzip -o "$ZIP_FILE" -d .
+            fi
+          fi
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
+
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
-      - name: Generate Gradle Wrapper if missing
+          packages: "platform-tools platforms;android-34 build-tools;34.0.0"
+
+      - name: Locate project and build Debug APK
         run: |
+          SETTINGS_FILE=$(find . -maxdepth 3 -name 'settings.gradle.kts' | head -n 1)
+          if [ -z "$SETTINGS_FILE" ]; then
+            echo "ERROR: settings.gradle.kts not found after unzip:"
+            find . -maxdepth 3 -not -path './.git*'
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          echo "Building in: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
           if [ ! -f gradlew ]; then
             gradle wrapper --gradle-version 8.7
           fi
           chmod +x gradlew
-      - name: Assemble Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug --stacktrace
+
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: ohd-superapp-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: "**/app/build/outputs/apk/debug/*.apk"
