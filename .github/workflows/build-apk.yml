@@ -11,9 +11,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip project archive
+      - name: Unzip project archive if present
         run: |
-          if [ -f "ohd-superapp-android.zip" ]; then
+          if [ -f "ohd-superapp-v2.zip" ]; then
+            unzip -o "ohd-superapp-v2.zip" -d .
+          elif [ -f "ohd-superapp-android.zip" ]; then
             unzip -o "ohd-superapp-android.zip" -d .
           else
             ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
@@ -36,7 +38,7 @@ jobs:
         run: |
           SETTINGS_FILE=$(find . -maxdepth 3 -name 'settings.gradle.kts' | head -n 1)
           if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: settings.gradle.kts not found after unzip:"
+            echo "ERROR: settings.gradle.kts not found!"
             find . -maxdepth 3 -not -path './.git*'
             exit 1
           fi
