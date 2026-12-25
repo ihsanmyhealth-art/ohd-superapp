@@ -11,19 +11,42 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip project archive if present
+      - name: Unpack project zip cleanly
         run: |
+          ZIP_FILE=""
           if [ -f "ohd-superapp-v2.zip" ]; then
-            unzip -o "ohd-superapp-v2.zip" -d .
+            ZIP_FILE="ohd-superapp-v2.zip"
           elif [ -f "ohd-superapp-android.zip" ]; then
-            unzip -o "ohd-superapp-android.zip" -d .
+            ZIP_FILE="ohd-superapp-android.zip"
           else
             ZIP_FILE=$(find . -maxdepth 2 -name "*.zip" | head -n 1)
-            if [ -n "$ZIP_FILE" ]; then
-              echo "Unzipping $ZIP_FILE"
-              unzip -o "$ZIP_FILE" -d .
-            fi
           fi
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "ERROR: No .zip file found at repo root."
+            exit 1
+          fi
+
+          echo "Unpacking $ZIP_FILE into staging directory..."
+          rm -rf _unpack feature-slm feature-luxmeter app/src/main/java app/src/main/res app/src/main/assets
+          mkdir -p _unpack
+          unzip -o "$ZIP_FILE" -d _unpack
+
+          # Handle zip with or without a top-level folder
+          if [ -f "_unpack/settings.gradle.kts" ]; then
+            SRC_DIR="_unpack"
+          else
+            SRC_DIR=$(find _unpack -maxdepth 2 -name "settings.gradle.kts" -exec dirname {} \; | head -n 1)
+          fi
+
+          if [ -z "$SRC_DIR" ]; then
+            echo "ERROR: settings.gradle.kts not found inside $ZIP_FILE"
+            find _unpack -maxdepth 3
+            exit 1
+          fi
+
+          cp -R "$SRC_DIR"/. .
+          rm -rf _unpack
 
       - uses: actions/setup-java@v5
         with:
@@ -34,25 +57,15 @@ jobs:
         with:
           packages: "platform-tools platforms;android-34 build-tools;34.0.0"
 
-      - name: Locate project and build Debug APK
+      - name: Install pinned Gradle 8.7 & build Debug APK
         run: |
-          SETTINGS_FILE=$(find . -maxdepth 3 -name 'settings.gradle.kts' | head -n 1)
-          if [ -z "$SETTINGS_FILE" ]; then
-            echo "ERROR: settings.gradle.kts not found!"
-            find . -maxdepth 3 -not -path './.git*'
-            exit 1
-          fi
-          PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          echo "Building in: $PROJECT_DIR"
-          cd "$PROJECT_DIR"
-          if [ ! -f gradlew ]; then
-            gradle wrapper --gradle-version 8.7
-          fi
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          GRADLE_ZIP="/tmp/gradle-8.7-bin.zip"
+          curl -fsSL "https://services.gradle.org/distributions/gradle-8.7-bin.zip" -o "$GRADLE_ZIP"
+          unzip -q -o "$GRADLE_ZIP" -d /tmp/gradle-dist
+          /tmp/gradle-dist/gradle-8.7/bin/gradle assembleDebug --stacktrace
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: ohd-superapp-debug-apk
-          path: "**/app/build/outputs/apk/debug/*.apk"
+          path: app/build/outputs/apk/debug/*.apk
